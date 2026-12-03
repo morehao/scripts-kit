@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="/opt/mihomo"
@@ -28,9 +28,23 @@ check_docker() {
         exit 1
     fi
 
-    if ! command -v docker compose &> /dev/null; then
+    if ! docker compose version &> /dev/null; then
         echo "Error: Docker Compose is not installed."
         echo "Please install Docker Compose first: https://docs.docker.com/compose/install/"
+        exit 1
+    fi
+}
+
+check_python() {
+    if ! command -v python3 &> /dev/null; then
+        echo "Error: python3 is not installed."
+        echo "Please install it first: apt-get install -y python3"
+        exit 1
+    fi
+
+    if ! python3 -c 'import yaml' &> /dev/null; then
+        echo "Error: python3-yaml is not installed."
+        echo "Please install it first: apt-get install -y python3-yaml"
         exit 1
     fi
 }
@@ -45,18 +59,24 @@ download_subscription() {
 
     local temp_file="${DATA_DIR}/proxies_temp.yaml"
 
-    if ! curl -s -o "${temp_file}" "${SUBSCRIPTION_URL}"; then
+    # -f：4xx/5xx 直接失败，避免把错误页当 yaml 保存
+    if ! curl -fsSL -o "${temp_file}" "${SUBSCRIPTION_URL}"; then
         echo "Error: Failed to download subscription. Please check the URL."
         rm -f "${temp_file}"
         exit 1
     fi
 
-    python3 << 'PYTHON_EOF'
+    # 仅提取 proxies / proxy-groups；订阅中的 rules、proxy-providers 等会被忽略
+    if ! proxies_temp="${temp_file}" proxies_out="${DATA_DIR}/proxies.yaml" python3 << 'PYTHON_EOF'; then
+import os
 import yaml
 import sys
 
+temp_file = os.environ['proxies_temp']
+out_file = os.environ['proxies_out']
+
 try:
-    with open('/opt/mihomo/data/proxies_temp.yaml', 'r') as f:
+    with open(temp_file, 'r') as f:
         data = yaml.safe_load(f)
 
     output = {
@@ -64,7 +84,7 @@ try:
         'proxy-groups': data.get('proxy-groups', [])
     }
 
-    with open('/opt/mihomo/data/proxies.yaml', 'w') as f:
+    with open(out_file, 'w') as f:
         yaml.dump(output, f, allow_unicode=True, default_flow_style=False)
 
     print("Subscription processed successfully.")
@@ -72,8 +92,6 @@ except Exception as e:
     print(f"Error processing subscription: {e}")
     sys.exit(1)
 PYTHON_EOF
-
-    if [ $? -ne 0 ]; then
         echo "Error: Failed to process subscription data."
         rm -f "${temp_file}"
         exit 1
@@ -83,15 +101,16 @@ PYTHON_EOF
 }
 
 generate_docker_compose() {
-    cat > "${INSTALL_DIR}/docker-compose.yml" << 'EOF'
+    # 用绝对路径，避免从其他目录 docker compose -f 启动时相对路径解析错误
+    cat > "${INSTALL_DIR}/docker-compose.yml" << EOF
 services:
   mihomo:
     image: metacubex/mihomo:latest
     container_name: mihomo
     restart: unless-stopped
     volumes:
-      - ./config.yaml:/root/.config/mihomo/config.yaml:ro
-      - ./data:/root/.config/mihomo
+      - ${INSTALL_DIR}/config.yaml:/root/.config/mihomo/config.yaml:ro
+      - ${DATA_DIR}:/root/.config/mihomo
     devices:
       - /dev/net/tun:/dev/net/tun
     cap_add:
@@ -120,7 +139,7 @@ proxy-providers:
     health-check:
       enable: true
       interval: 600
-      url: http://www.gstatic.com/generate_204
+      url: https://www.gstatic.com/generate_204
 
 proxy-groups:
   - name: PROXY
@@ -175,6 +194,10 @@ parse_args() {
     while [ $# -gt 0 ]; do
         case "$1" in
             -u|--url)
+                if [ $# -lt 2 ] || [ -z "${2:-}" ]; then
+                    echo "Error: -u/--url requires a value."
+                    usage
+                fi
                 SUBSCRIPTION_URL="$2"
                 shift 2
                 ;;
@@ -201,6 +224,7 @@ main() {
     echo ""
 
     check_docker
+    check_python
     create_directories
     download_subscription
     generate_docker_compose
