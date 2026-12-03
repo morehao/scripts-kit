@@ -7,6 +7,7 @@
 | 脚本 | 说明 | 依赖 |
 |------|------|------|
 | `deploy_mihomo.sh` | 通过订阅地址部署 Mihomo 代理服务（Docker） | Docker / Docker Compose |
+| `deploy_caddy.sh` | 部署 Caddy 反向代理（自动 HTTPS），含 nginx 冲突处理 | Docker / Compose |
 
 ## 使用方法
 

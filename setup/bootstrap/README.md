@@ -2,6 +2,8 @@
 
 服务器环境初始化脚本集合。（服务部署脚本见 `../deploy`。）
 
+> 反向代理 / HTTPS 统一使用 Caddy，部署见 `../deploy/deploy_caddy.sh`；本初始化不安装 nginx。
+
 ## 脚本列表
 
 
