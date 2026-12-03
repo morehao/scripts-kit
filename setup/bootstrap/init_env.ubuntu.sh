@@ -8,24 +8,41 @@ log()  { echo "$(date '+%H:%M:%S') ✅ $*"; }
 warn() { echo "$(date '+%H:%M:%S') ⚠️  $*"; }
 die()  { echo "$(date '+%H:%M:%S') ❌ $*" >&2; exit 1; }
 
-safe_run() { "$@" || warn "命令失败（已跳过）: $*"; }
-
 append_once() {
   # append_once <marker> <line> <file>
   local marker="$1" line="$2" file="$3"
-  grep -q "$marker" "$file" 2>/dev/null || echo "$line" >> "$file"
+  grep -qF "$marker" "$file" 2>/dev/null || echo "$line" >> "$file"
 }
 
 echo ""
 echo "🚀 Server 初始化开始（运维版 · 可重复执行）..."
 echo ""
 
+# 是否整机升级（默认关闭，避免任意时点引入不可控变更）
+DO_UPGRADE=0
+for arg in "$@"; do
+  case "$arg" in
+    --upgrade) DO_UPGRADE=1 ;;
+    -h|--help)
+      echo "Usage: sudo ./init_env.ubuntu.sh [--upgrade]"
+      echo "  --upgrade  额外执行 apt-get upgrade（升级所有可升级包，默认不执行）"
+      exit 0
+      ;;
+    *) warn "忽略未知参数: $arg" ;;
+  esac
+done
+
 # ========================
 # 🧱 基础环境
 # ========================
 log "安装基础工具..."
 sudo apt-get update -y
-sudo apt-get upgrade -y
+if [ "${DO_UPGRADE}" -eq 1 ]; then
+  log "执行整机升级（--upgrade）..."
+  sudo apt-get upgrade -y
+else
+  log "跳过整机升级（如需升级请加 --upgrade）"
+fi
 sudo apt-get install -y \
   git curl wget vim unzip zip \
   ca-certificates gnupg lsb-release software-properties-common \
@@ -112,11 +129,14 @@ fi
 append_once "fnm_for_node" 'eval "$(fnm env --use-on-cd)"' ~/.bashrc
 append_once "fnm_for_node" 'eval "$(fnm env --use-on-cd)"' ~/.zshrc
 
-# 确保 ~/.local/bin 在 PATH 中
+# 确保 ~/.local/bin 在 PATH 中（zsh 默认不含，需与 bashrc 同步）
 mkdir -p ~/.local/bin
 append_once "LOCAL_BIN_PATH" \
   'export PATH="$HOME/.local/bin:$PATH" # LOCAL_BIN_PATH' \
   ~/.bashrc
+append_once "LOCAL_BIN_PATH" \
+  'export PATH="$HOME/.local/bin:$PATH" # LOCAL_BIN_PATH' \
+  ~/.zshrc
 
 # bat 软链接（batcat -> bat）
 if command -v batcat &>/dev/null && [ ! -f ~/.local/bin/bat ]; then
@@ -142,8 +162,9 @@ else
 fi
 
 # 切换默认 shell 为 zsh（幂等）
-if [ "$SHELL" != "$(which zsh)" ]; then
-  chsh -s "$(which zsh)"
+ZSH_BIN="$(command -v zsh || true)"
+if [ -n "${ZSH_BIN}" ] && [ "$SHELL" != "${ZSH_BIN}" ]; then
+  sudo chsh -s "${ZSH_BIN}"
   log "默认 shell 已切换为 zsh，重新登录后生效"
 else
   log "默认 shell 已是 zsh，跳过"
@@ -229,6 +250,7 @@ echo ""
 echo "⚠️  下一步操作："
 echo "  1️⃣  重新登录 或执行: newgrp docker  （使 docker 组生效）"
 echo "  2️⃣  切换 zsh:      exec zsh"
+echo "  3️⃣  Node.js:      fnm install --lts   （已装 fnm，重登录后生效）"
 echo ""
 echo "🎯 已安装能力："
 echo "  - Docker / Compose 部署"
