@@ -211,6 +211,14 @@ append_once "autojump.bash" '[[ -s $HOME/.local/share/autojump/autojump.bash ]] 
 append_once "autojump.zsh"  '[[ -s $HOME/.local/share/autojump/autojump.zsh ]]  && source $HOME/.local/share/autojump/autojump.zsh'  ~/.zshrc
 
 # ========================
+# 🌐 反向代理提醒（只检测，不改动）
+# ========================
+if systemctl is-active --quiet nginx 2>/dev/null; then
+  warn "检测到系统 nginx 正在运行（占用 80/443）。"
+  warn "若本机改用 Caddy 反代，请执行: sudo systemctl disable --now nginx"
+fi
+
+# ========================
 # 🧹 清理
 # ========================
 sudo apt-get autoremove -y
@@ -230,4 +238,5 @@ echo "  - 高级命令行体验（zsh-autosuggestions + zsh-syntax-highlighting 
 echo "  - 现代 CLI 工具（bat / fd / ripgrep）"
 echo "  - Oh My Zsh cloud 主题"
 echo "  - autojump（目录快速跳转）"
+echo "  - 反向代理：统一走 Caddy（见 setup/deploy/deploy_caddy.sh）"
 echo ""

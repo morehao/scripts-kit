@@ -4,3 +4,6 @@ docs/superpowers/
 **/superpowers/
 .opencode/
 .superpowers/
+
+# 过程性文档（评审记录/计划/笔记），不入库
+.dsh/
